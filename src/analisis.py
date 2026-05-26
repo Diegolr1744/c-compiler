@@ -38,6 +38,15 @@ def t_ID(t):
     t.type = reserved.get(t.value, 'ID')  # reservada o ID normal
     return t
 
+def t_COMMENT_MULTI(t):
+    r'/\*(.|\n)*?\*/'
+    t.lexer.lineno += t.value.count('\n')
+    # no return → se ignora
+
+def t_COMMENT_SINGLE(t):
+    r'//.*'
+    pass  # ignorar
+
 def t_INTLIT(t):
     r'[0-9]+'
     t.value = int(t.value)
