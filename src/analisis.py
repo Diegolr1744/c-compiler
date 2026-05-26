@@ -1,7 +1,19 @@
 # %%
 import ply.lex as lex
 import ply.yacc as yacc
-from arbol import Literal, BinaryOp, Program, Assignment, Declaration, Declarations
+from arbol import (
+    Assignment,
+    BinaryOp,
+    Block,
+    Declaration,
+    Declarations,
+    IfStatement,
+    Literal,
+    Program,
+    StatementList,
+    UnaryOp,
+    Variable,
+)
 
 # ── Palabras reservadas ────────────────────────────────────────────────────────
 reserved = {
@@ -91,6 +103,18 @@ def t_error(t):
     print(f"Illegal character '{t.value[0]}'")
     t.lexer.skip(1)
 
+precedence = (
+    ('nonassoc', 'IFX'),
+    ('nonassoc', 'ELSE'),
+    ('left', 'OR'),
+    ('left', 'AND'),
+    ('nonassoc', 'EQ', 'NEQ'),
+    ('nonassoc', '<', '>', 'LEQ', 'GEQ'),
+    ('left', '+', '-'),
+    ('left', '*', '/', '%'),
+    ('right', 'NOT', 'UMINUS'),
+)
+
 # %%
 # ── Gramática ──────────────────────────────────────────────────────────────────
 
@@ -99,15 +123,27 @@ def p_Type(p):
     Type : INT_KW
          | FLOAT_KW
          | VOID
-         | ID
     """
     p[0] = p[1]
 
 def p_Program(p):
     """
-    Program : Type ID '(' ')' '{' Declarations Statements '}'
+    Program : Type ID '(' ')' Block
     """
-    p[0] = Program(p[6], p[7])
+    p[0] = Program(p[5].decls, p[5].stmts)
+
+def p_Block(p):
+    """
+    Block : '{' DeclarationsOpt StatementsOpt '}'
+    """
+    p[0] = Block(p[2], p[3])
+
+def p_DeclarationsOpt(p):
+    """
+    DeclarationsOpt : Declarations
+                    | empty
+    """
+    p[0] = p[1]
 
 def p_Declarations(p):
     """
@@ -131,15 +167,32 @@ def p_Statements(p):
                | Statement
     """
     if len(p) == 2:
-        p[0] = p[1]
+        p[0] = StatementList([p[1]])
     else:
-        raise NotImplementedError("Multiple statements not yet supported")
+        p[1].append(p[2])
+        p[0] = p[1]
+
+def p_StatementsOpt(p):
+    """
+    StatementsOpt : Statements
+                  | empty
+    """
+    p[0] = p[1] if p[1] is not None else StatementList()
 
 def p_Statement(p):
     """
     Statement : Assignment
+              | IfStatement
+              | Block
     """
     p[0] = p[1]
+
+def p_IfStatement(p):
+    """
+    IfStatement : IF '(' Expression ')' Statement %prec IFX
+                | IF '(' Expression ')' Statement ELSE Statement
+    """
+    p[0] = IfStatement(p[3], p[5], p[7] if len(p) == 8 else None)
 
 def p_Assignment(p):
     """
@@ -147,39 +200,58 @@ def p_Assignment(p):
     """
     p[0] = Assignment(p[1], p[3])
 
-def p_Expression(p):
+def p_Expression_binary(p):
     """
-    Expression : Expression '+' Term
-               | Term
+    Expression : Expression '+' Expression
+               | Expression '-' Expression
+               | Expression '*' Expression
+               | Expression '/' Expression
+               | Expression '%' Expression
+               | Expression EQ Expression
+               | Expression NEQ Expression
+               | Expression '<' Expression
+               | Expression '>' Expression
+               | Expression LEQ Expression
+               | Expression GEQ Expression
+               | Expression AND Expression
+               | Expression OR Expression
     """
-    if len(p) == 2:
-        p[0] = p[1]
-    else:
-        p[0] = BinaryOp('+', p[1], p[3])
+    p[0] = BinaryOp(p[2], p[1], p[3])
 
-def p_Term(p):
+def p_Expression_unary(p):
     """
-    Term : Term '*' Factor
-         | Factor
+    Expression : NOT Expression
+               | '-' Expression %prec UMINUS
     """
-    if len(p) == 2:
-        p[0] = p[1]
-    else:
-        p[0] = BinaryOp('*', p[1], p[3])
+    p[0] = UnaryOp(p[1], p[2])
 
-def p_Factor(p):
+def p_Expression_group(p):
     '''
-    Factor : INTLIT
-           | FLOATLIT
-           | '(' Expression ')'
+    Expression : '(' Expression ')'
     '''
-    if len(p) == 2:
-        if isinstance(p[1], float):
-            p[0] = Literal(p[1], 'FLOAT')
-        else:
-            p[0] = Literal(p[1], 'INT')
+    p[0] = p[2]
+
+def p_Expression_literal(p):
+    '''
+    Expression : INTLIT
+               | FLOATLIT
+    '''
+    if isinstance(p[1], float):
+        p[0] = Literal(p[1], 'FLOAT')
     else:
-        p[0] = p[2]
+        p[0] = Literal(p[1], 'INT')
+
+def p_Expression_variable(p):
+    '''
+    Expression : ID
+    '''
+    p[0] = Variable(p[1])
+
+def p_empty(p):
+    """
+    empty :
+    """
+    p[0] = None
 
 def p_error(p):
     print("Syntax error in input!", p)
@@ -188,7 +260,7 @@ start = 'Program'
 
 # %%
 # ── Generación de código IR (llvmlite) ─────────────────────────────────────────
-from arbol import Visitor, Variable
+from arbol import Visitor
 from llvmlite import ir
 
 intType   = ir.IntType(32)
@@ -207,10 +279,32 @@ class IRGenerator(Visitor):
         self.stack = []
         self.symbol_table = {}
 
+    def _is_bool(self, value):
+        return isinstance(value.type, ir.IntType) and value.type.width == 1
+
+    def _is_float(self, value):
+        return value.type == floatType
+
+    def _as_bool(self, value):
+        if self._is_bool(value):
+            return value
+        if self._is_float(value):
+            return builder.fcmp_ordered('!=', value, ir.Constant(floatType, 0.0))
+        if isinstance(value.type, ir.IntType):
+            return builder.icmp_signed('!=', value, ir.Constant(value.type, 0))
+        raise TypeError(f"No se puede convertir {value.type} a booleano")
+
+    def _coerce_numeric(self, lhs, rhs):
+        if self._is_float(lhs) and not self._is_float(rhs):
+            rhs = builder.sitofp(rhs, floatType)
+        elif self._is_float(rhs) and not self._is_float(lhs):
+            lhs = builder.sitofp(lhs, floatType)
+        return lhs, rhs
+
     def visit_declarations(self, node: Declarations) -> None:
-        node.decl.accept(self)
         if node.decls is not None:
             node.decls.accept(self)
+        node.decl.accept(self)
 
     def visit_declaration(self, node: Declaration) -> None:
         # Elegir el tipo IR según el tipo declarado
@@ -227,8 +321,43 @@ class IRGenerator(Visitor):
             self.stack.append(intType(node.value))
 
     def visit_program(self, node: Program) -> None:
-        node.decls.accept(self)
+        if node.decls is not None:
+            node.decls.accept(self)
+        if node.stmts is not None:
+            node.stmts.accept(self)
+
+    def visit_statement_list(self, node: StatementList) -> None:
+        for statement in node.statements:
+            statement.accept(self)
+
+    def visit_block(self, node: Block) -> None:
+        if node.decls is not None:
+            node.decls.accept(self)
         node.stmts.accept(self)
+
+    def visit_if_statement(self, node: IfStatement) -> None:
+        node.condition.accept(self)
+        condition = self._as_bool(self.stack.pop())
+
+        current_function = builder.function
+        then_block = current_function.append_basic_block('if.then')
+        else_block = current_function.append_basic_block('if.else') if node.else_branch else None
+        end_block = current_function.append_basic_block('if.end')
+
+        builder.cbranch(condition, then_block, else_block or end_block)
+
+        builder.position_at_end(then_block)
+        node.then_branch.accept(self)
+        if not builder.block.is_terminated:
+            builder.branch(end_block)
+
+        if node.else_branch:
+            builder.position_at_end(else_block)
+            node.else_branch.accept(self)
+            if not builder.block.is_terminated:
+                builder.branch(end_block)
+
+        builder.position_at_end(end_block)
 
     def visit_assignment(self, node: Assignment) -> None:
         node.expression.accept(self)
@@ -238,7 +367,19 @@ class IRGenerator(Visitor):
         builder.store(tmp, self.symbol_table[node.variable])
 
     def visit_variable(self, node: Variable) -> None:
-        pass
+        if node.name not in self.symbol_table:
+            raise KeyError(f"Variable '{node.name}' no declarada")
+        self.stack.append(builder.load(self.symbol_table[node.name], name=node.name))
+
+    def visit_unary_op(self, node: UnaryOp) -> None:
+        node.operand.accept(self)
+        operand = self.stack.pop()
+
+        if node.op == '-':
+            self.stack.append(builder.neg(operand))
+        elif node.op == '!':
+            condition = self._as_bool(operand)
+            self.stack.append(builder.xor(condition, ir.Constant(condition.type, 1)))
 
     def visit_binary_op(self, node: BinaryOp) -> None:
         node.lhs.accept(self)
@@ -246,33 +387,52 @@ class IRGenerator(Visitor):
         rhs = self.stack.pop()
         lhs = self.stack.pop()
 
+        if node.op in ('&&', '||'):
+            lhs = self._as_bool(lhs)
+            rhs = self._as_bool(rhs)
+            if node.op == '&&':
+                self.stack.append(builder.and_(lhs, rhs))
+            else:
+                self.stack.append(builder.or_(lhs, rhs))
+            return
+
+        lhs, rhs = self._coerce_numeric(lhs, rhs)
+
         if node.op == '+':
-            self.stack.append(builder.add(lhs, rhs))
+            self.stack.append(builder.fadd(lhs, rhs) if self._is_float(lhs) else builder.add(lhs, rhs))
+        elif node.op == '-':
+            self.stack.append(builder.fsub(lhs, rhs) if self._is_float(lhs) else builder.sub(lhs, rhs))
         elif node.op == '*':
-            self.stack.append(builder.mul(lhs, rhs))
+            self.stack.append(builder.fmul(lhs, rhs) if self._is_float(lhs) else builder.mul(lhs, rhs))
+        elif node.op == '/':
+            self.stack.append(builder.fdiv(lhs, rhs) if self._is_float(lhs) else builder.sdiv(lhs, rhs))
+        elif node.op == '%':
+            self.stack.append(builder.frem(lhs, rhs) if self._is_float(lhs) else builder.srem(lhs, rhs))
+        elif node.op in ('==', '!=', '<', '>', '<=', '>='):
+            if self._is_float(lhs):
+                self.stack.append(builder.fcmp_ordered(node.op, lhs, rhs))
+            else:
+                self.stack.append(builder.icmp_signed(node.op, lhs, rhs))
 
 # %%
 # ── Prueba ─────────────────────────────────────────────────────────────────────
-data = """
-int main()
-{
-    int f;
-    int i;
+if __name__ == "__main__":
+    data = """
+    int main()
+    {
+        int f;
+        int i;
 
-    f = 10;
-}
-"""
+        f = 10;
+    }
+    """
 
-lexer  = lex.lex()
-parser = yacc.yacc(debug=False, write_tables=False)
-root   = parser.parse(data)
+    lexer  = lex.lex()
+    parser = yacc.yacc(debug=False, write_tables=False)
+    root   = parser.parse(data)
 
-print(root)
-irgen = IRGenerator()
-root.accept(irgen)
+    print(root)
+    irgen = IRGenerator()
+    root.accept(irgen)
 
-print(module)
-
-# %%
-irgen.stack
-# %%
+    print(module)

@@ -8,9 +8,10 @@ class ASTNode(ABC):
         pass
 
 class Program(ASTNode):
-    def __init__(self, decls: Any, stmts: ASTNode) -> None:
+    def __init__(self, decls: Any = None, stmts: Any = None, functions: Any = None) -> None:
         self.decls = decls
         self.stmts = stmts
+        self.functions = functions or []
 
     def accept(self, visitor: Visitor):
         visitor.visit_program(self)
@@ -40,6 +41,33 @@ class Assignment(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_assignment(self)
 
+class StatementList(ASTNode):
+    def __init__(self, statements: list[ASTNode] | None = None) -> None:
+        self.statements = statements or []
+
+    def append(self, statement: ASTNode) -> None:
+        self.statements.append(statement)
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_statement_list(self)
+
+class Block(ASTNode):
+    def __init__(self, decls: Any = None, stmts: StatementList | None = None) -> None:
+        self.decls = decls
+        self.stmts = stmts or StatementList()
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_block(self)
+
+class IfStatement(ASTNode):
+    def __init__(self, condition: ASTNode, then_branch: ASTNode, else_branch: ASTNode | None = None) -> None:
+        self.condition = condition
+        self.then_branch = then_branch
+        self.else_branch = else_branch
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_if_statement(self)
+
 class Literal(ASTNode):
     def __init__(self, value: Any, type: str) -> None:
         self.value = value
@@ -52,12 +80,15 @@ class Literal(ASTNode):
         return f"[LIT, {self.value}]"
 
 class Variable(ASTNode):
-    def __init__(self, name: Any, type: str) -> None:
+    def __init__(self, name: Any, type: str | None = None) -> None:
         self.name = name
         self.type = type
 
     def accept(self, visitor: Visitor):
         visitor.visit_variable(self)
+
+    def __str__(self):
+        return f"[VAR, {self.name}]"
 
 class BinaryOp(ASTNode):
     def __init__(self, op: str, lhs: ASTNode, rhs: ASTNode) -> None:
@@ -71,6 +102,17 @@ class BinaryOp(ASTNode):
     def __str__(self):
         return f"[{self.op}, {self.lhs}, {self.rhs}]"
 
+class UnaryOp(ASTNode):
+    def __init__(self, op: str, operand: ASTNode) -> None:
+        self.op = op
+        self.operand = operand
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_unary_op(self)
+
+    def __str__(self):
+        return f"[{self.op}, {self.operand}]"
+
 class Visitor(ABC):
     @abstractmethod
     def visit_literal(self, node: Literal) -> None:
@@ -81,6 +123,18 @@ class Visitor(ABC):
     @abstractmethod
     def visit_binary_op(self, node: BinaryOp) -> None:
         pass
+
+    def visit_statement_list(self, node: StatementList) -> None:
+        raise NotImplementedError("statement list visitor not implemented")
+
+    def visit_block(self, node: Block) -> None:
+        raise NotImplementedError("block visitor not implemented")
+
+    def visit_if_statement(self, node: IfStatement) -> None:
+        raise NotImplementedError("if statement visitor not implemented")
+
+    def visit_unary_op(self, node: UnaryOp) -> None:
+        raise NotImplementedError("unary operator visitor not implemented")
 
 class Calculator(Visitor):
     def __init__(self):
@@ -107,3 +161,11 @@ class Calculator(Visitor):
             self.stack.append(lhs / rhs)
         elif node.op == '%':
             self.stack.append(lhs % rhs)
+
+    def visit_unary_op(self, node: UnaryOp) -> None:
+        node.operand.accept(self)
+        operand = self.stack.pop()
+        if node.op == '-':
+            self.stack.append(-operand)
+        elif node.op == '!':
+            self.stack.append(not operand)
