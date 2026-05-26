@@ -7,9 +7,12 @@ from arbol import (
     Block,
     Declaration,
     Declarations,
+    FunctionDeclaration,
     IfStatement,
     Literal,
+    Parameter,
     Program,
+    ReturnStatement,
     StatementList,
     UnaryOp,
     Variable,
@@ -129,9 +132,59 @@ def p_Type(p):
 
 def p_Program(p):
     """
-    Program : Type ID '(' ')' Block
+    Program : FunctionDeclarations
     """
-    p[0] = Program(p[5].decls, p[5].stmts)
+    functions = p[1]
+    main = next((function for function in functions if function.name == 'main' and function.body is not None), None)
+    p[0] = Program(
+        main.body.decls if main else None,
+        main.body.stmts if main else None,
+        functions,
+    )
+
+def p_FunctionDeclarations(p):
+    """
+    FunctionDeclarations : FunctionDeclarations FunctionDeclaration
+                         | FunctionDeclaration
+    """
+    if len(p) == 2:
+        p[0] = [p[1]]
+    else:
+        p[1].append(p[2])
+        p[0] = p[1]
+
+def p_FunctionDeclaration(p):
+    """
+    FunctionDeclaration : Type ID '(' ParametersOpt ')' Block
+                        | Type ID '(' ParametersOpt ')' ';'
+    """
+    body = p[6] if p[6] != ';' else None
+    p[0] = FunctionDeclaration(p[2], p[1], p[4], body)
+
+def p_ParametersOpt(p):
+    """
+    ParametersOpt : Parameters
+                  | VOID
+                  | empty
+    """
+    p[0] = p[1] if isinstance(p[1], list) else []
+
+def p_Parameters(p):
+    """
+    Parameters : Parameters ',' Parameter
+               | Parameter
+    """
+    if len(p) == 2:
+        p[0] = [p[1]]
+    else:
+        p[1].append(p[3])
+        p[0] = p[1]
+
+def p_Parameter(p):
+    """
+    Parameter : Type ID
+    """
+    p[0] = Parameter(p[2], p[1])
 
 def p_Block(p):
     """
@@ -185,6 +238,7 @@ def p_Statement(p):
     Statement : Assignment
               | IfStatement
               | WhileStatement
+              | ReturnStatement
               | Block
     """
     p[0] = p[1]
@@ -201,6 +255,13 @@ def p_WhileStatement(p):
     WhileStatement : WHILE '(' Expression ')' Statement
     """
     p[0] = WhileStatement(p[3], p[5])
+
+def p_ReturnStatement(p):
+    """
+    ReturnStatement : RETURN Expression ';'
+                    | RETURN ';'
+    """
+    p[0] = ReturnStatement(p[2] if len(p) == 4 else None)
 
 def p_Assignment(p):
     """
@@ -329,13 +390,33 @@ class IRGenerator(Visitor):
             self.stack.append(intType(node.value))
 
     def visit_program(self, node: Program) -> None:
+        if node.functions:
+            for function in node.functions:
+                if function.name == 'main' and function.body is not None:
+                    function.accept(self)
+                    return
+            return
+
         if node.decls is not None:
             node.decls.accept(self)
         if node.stmts is not None:
             node.stmts.accept(self)
 
+    def visit_function_declaration(self, node: FunctionDeclaration) -> None:
+        if node.name != 'main' or node.body is None:
+            return
+
+        node.body.accept(self)
+        if not builder.block.is_terminated:
+            builder.ret(ir.Constant(intType, 0))
+
+    def visit_parameter(self, node: Parameter) -> None:
+        pass
+
     def visit_statement_list(self, node: StatementList) -> None:
         for statement in node.statements:
+            if builder.block.is_terminated:
+                break
             statement.accept(self)
 
     def visit_block(self, node: Block) -> None:
@@ -393,6 +474,14 @@ class IRGenerator(Visitor):
         if node.variable not in self.symbol_table:
             raise KeyError(f"Variable '{node.variable}' no declarada")
         builder.store(tmp, self.symbol_table[node.variable])
+
+    def visit_return_statement(self, node: ReturnStatement) -> None:
+        if node.expression is None:
+            builder.ret_void()
+            return
+
+        node.expression.accept(self)
+        builder.ret(self.stack.pop())
 
     def visit_variable(self, node: Variable) -> None:
         if node.name not in self.symbol_table:

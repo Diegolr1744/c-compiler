@@ -76,6 +76,31 @@ class WhileStatement(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_while_statement(self)
 
+class Parameter(ASTNode):
+    def __init__(self, name: Any, type: Any) -> None:
+        self.name = name
+        self.type = type
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_parameter(self)
+
+class FunctionDeclaration(ASTNode):
+    def __init__(self, name: Any, return_type: Any, parameters: list[Parameter] | None = None, body: Block | None = None) -> None:
+        self.name = name
+        self.return_type = return_type
+        self.parameters = parameters or []
+        self.body = body
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_function_declaration(self)
+
+class ReturnStatement(ASTNode):
+    def __init__(self, expression: ASTNode | None = None) -> None:
+        self.expression = expression
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_return_statement(self)
+
 class Literal(ASTNode):
     def __init__(self, value: Any, type: str) -> None:
         self.value = value
@@ -143,6 +168,15 @@ class Visitor(ABC):
 
     def visit_while_statement(self, node: WhileStatement) -> None:
         raise NotImplementedError("while statement visitor not implemented")
+
+    def visit_parameter(self, node: Parameter) -> None:
+        raise NotImplementedError("parameter visitor not implemented")
+
+    def visit_function_declaration(self, node: FunctionDeclaration) -> None:
+        raise NotImplementedError("function declaration visitor not implemented")
+
+    def visit_return_statement(self, node: ReturnStatement) -> None:
+        raise NotImplementedError("return statement visitor not implemented")
 
     def visit_unary_op(self, node: UnaryOp) -> None:
         raise NotImplementedError("unary operator visitor not implemented")
