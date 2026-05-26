@@ -15,9 +15,16 @@ reserved = {
     'void': 'VOID',
 }
 
-# literals = ['+','-','*','/', '%', '(', ')']
-tokens = ['ID', 'INTLIT']
+tokens += ['EQ', 'NEQ', 'LEQ', 'GEQ', 'AND', 'OR', 'NOT']
 
+t_EQ  = r'=='
+t_NEQ = r'!='
+t_LEQ = r'<='
+t_GEQ = r'>='
+t_AND = r'&&'
+t_OR  = r'\|\|'
+t_NOT = r'!'
+# < y > pueden quedar como literals si ya están en la cadena literals
 t_ignore  = ' \t'
 literals = '+-*/%(){},;='
 
