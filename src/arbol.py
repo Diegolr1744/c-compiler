@@ -68,6 +68,14 @@ class IfStatement(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_if_statement(self)
 
+class WhileStatement(ASTNode):
+    def __init__(self, condition: ASTNode, body: ASTNode) -> None:
+        self.condition = condition
+        self.body = body
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_while_statement(self)
+
 class Literal(ASTNode):
     def __init__(self, value: Any, type: str) -> None:
         self.value = value
@@ -132,6 +140,9 @@ class Visitor(ABC):
 
     def visit_if_statement(self, node: IfStatement) -> None:
         raise NotImplementedError("if statement visitor not implemented")
+
+    def visit_while_statement(self, node: WhileStatement) -> None:
+        raise NotImplementedError("while statement visitor not implemented")
 
     def visit_unary_op(self, node: UnaryOp) -> None:
         raise NotImplementedError("unary operator visitor not implemented")

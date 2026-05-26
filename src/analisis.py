@@ -13,6 +13,7 @@ from arbol import (
     StatementList,
     UnaryOp,
     Variable,
+    WhileStatement,
 )
 
 # ── Palabras reservadas ────────────────────────────────────────────────────────
@@ -183,6 +184,7 @@ def p_Statement(p):
     """
     Statement : Assignment
               | IfStatement
+              | WhileStatement
               | Block
     """
     p[0] = p[1]
@@ -193,6 +195,12 @@ def p_IfStatement(p):
                 | IF '(' Expression ')' Statement ELSE Statement
     """
     p[0] = IfStatement(p[3], p[5], p[7] if len(p) == 8 else None)
+
+def p_WhileStatement(p):
+    """
+    WhileStatement : WHILE '(' Expression ')' Statement
+    """
+    p[0] = WhileStatement(p[3], p[5])
 
 def p_Assignment(p):
     """
@@ -356,6 +364,26 @@ class IRGenerator(Visitor):
             node.else_branch.accept(self)
             if not builder.block.is_terminated:
                 builder.branch(end_block)
+
+        builder.position_at_end(end_block)
+
+    def visit_while_statement(self, node: WhileStatement) -> None:
+        current_function = builder.function
+        condition_block = current_function.append_basic_block('while.cond')
+        body_block = current_function.append_basic_block('while.body')
+        end_block = current_function.append_basic_block('while.end')
+
+        builder.branch(condition_block)
+
+        builder.position_at_end(condition_block)
+        node.condition.accept(self)
+        condition = self._as_bool(self.stack.pop())
+        builder.cbranch(condition, body_block, end_block)
+
+        builder.position_at_end(body_block)
+        node.body.accept(self)
+        if not builder.block.is_terminated:
+            builder.branch(condition_block)
 
         builder.position_at_end(end_block)
 
