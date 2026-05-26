@@ -467,7 +467,7 @@ start = 'Program'
 # %%
 # ── Generación de código IR (llvmlite) ─────────────────────────────────────────
 from arbol import Visitor
-from llvmlite import ir
+from llvmlite import ir, binding as llvm
 
 intType = ir.IntType(32)
 floatType = ir.DoubleType()
@@ -485,6 +485,15 @@ class IRGenerator(Visitor):
         self.string_counter = 0
 
         self.module = ir.Module(name="prog")
+        
+        llvm.initialize_native_target()
+        llvm.initialize_native_asmprinter()
+
+        target = llvm.Target.from_default_triple()
+        target_machine = target.create_target_machine()
+
+        self.module.triple = llvm.get_default_triple()
+        self.module.data_layout = str(target_machine.target_data)
         self.builder = None
         self.current_function = None
 

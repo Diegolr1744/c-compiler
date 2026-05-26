@@ -1,6 +1,6 @@
 ; ModuleID = "prog"
-target triple = "unknown-unknown-unknown"
-target datalayout = ""
+target triple = "arm64-apple-darwin25.3.0"
+target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
 
 define i32 @"fib"(i32 %"n")
 {
