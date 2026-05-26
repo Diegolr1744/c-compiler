@@ -2,3 +2,6 @@ parser.out
 parsetab.py
 parsetab.pyc
 __pycache__/.venv/
+.venv/
+__pycache__/
+*.pyc
