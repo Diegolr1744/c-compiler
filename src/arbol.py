@@ -32,7 +32,6 @@ class Declarations(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_declarations(self)
 
-
 class Assignment(ASTNode):
     def __init__(self, variable: Any, expression: ASTNode) -> None:
         self.variable = variable
@@ -76,7 +75,6 @@ class WhileStatement(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_while_statement(self)
 
-
 class ForStatement(ASTNode):
     def __init__(
         self,
@@ -93,7 +91,6 @@ class ForStatement(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_for_statement(self)
 
-
 class DoWhileStatement(ASTNode):
     def __init__(self, body: ASTNode, condition: ASTNode) -> None:
         self.body = body
@@ -102,6 +99,28 @@ class DoWhileStatement(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_do_while_statement(self)
 
+class SwitchStatement(ASTNode):
+    def __init__(self, expression: ASTNode, cases: list[ASTNode] | None = None) -> None:
+        self.expression = expression
+        self.cases = cases or []
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_switch_statement(self)
+
+class CaseStatement(ASTNode):
+    def __init__(self, value: Any, body: StatementList | None = None) -> None:
+        self.value = value
+        self.body = body or StatementList()
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_case_statement(self)
+
+class DefaultStatement(ASTNode):
+    def __init__(self, body: StatementList | None = None) -> None:
+        self.body = body or StatementList()
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_default_statement(self)
 
 class Parameter(ASTNode):
     def __init__(self, name: Any, type: Any) -> None:
@@ -120,7 +139,6 @@ class FunctionDeclaration(ASTNode):
 
     def accept(self, visitor: Visitor):
         visitor.visit_function_declaration(self)
-
 
 class FunctionCall(ASTNode):
     def __init__(self, name: str, arguments: list[ASTNode] | None = None) -> None:
@@ -190,9 +208,11 @@ class Visitor(ABC):
     @abstractmethod
     def visit_literal(self, node: Literal) -> None:
         pass
+
     @abstractmethod
     def visit_variable(self, node: Variable) -> None:
         pass
+
     @abstractmethod
     def visit_binary_op(self, node: BinaryOp) -> None:
         pass
@@ -211,19 +231,28 @@ class Visitor(ABC):
 
     def visit_for_statement(self, node: ForStatement) -> None:
         raise NotImplementedError("for statement visitor not implemented")
-    
+
     def visit_do_while_statement(self, node: DoWhileStatement) -> None:
         raise NotImplementedError("do while visitor not implemented")
+
+    def visit_switch_statement(self, node: SwitchStatement) -> None:
+        raise NotImplementedError("switch visitor not implemented")
+
+    def visit_case_statement(self, node: CaseStatement) -> None:
+        raise NotImplementedError("case visitor not implemented")
+
+    def visit_default_statement(self, node: DefaultStatement) -> None:
+        raise NotImplementedError("default visitor not implemented")
 
     def visit_parameter(self, node: Parameter) -> None:
         raise NotImplementedError("parameter visitor not implemented")
 
     def visit_function_declaration(self, node: FunctionDeclaration) -> None:
         raise NotImplementedError("function declaration visitor not implemented")
-    
+
     def visit_function_call(self, node: FunctionCall) -> None:
         raise NotImplementedError("function call visitor not implemented")
-    
+
     def visit_break_statement(self, node: BreakStatement) -> None:
         raise NotImplementedError("break statement visitor not implemented")
 
