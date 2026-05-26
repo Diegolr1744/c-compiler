@@ -3,15 +3,33 @@ import ply.lex as lex
 import ply.yacc as yacc
 from arbol import Literal, BinaryOp, Program, Assignment, Declaration, Declarations
 
+reserved = {
+    'if': 'IF',
+    'else': 'ELSE',
+    'while': 'WHILE',
+    'for': 'FOR',
+    'do': 'DO',
+    'return': 'RETURN',
+    'int': 'INT',
+    'float': 'FLOAT',
+    'void': 'VOID',
+}
+
 # literals = ['+','-','*','/', '%', '(', ')']
 tokens = ['ID', 'INTLIT']
 
 t_ignore  = ' \t'
 literals = '+-*/%(){},;='
 
+def t_FLOATLIT(t):
+    r'[0-9]+\.[0-9]+'
+    t.value = float(t.value)
+    return t
+
 def t_ID(t):
-     r'[a-zA-Z_][a-zA-Z_0-9]*'
-     return t
+    r'[a-zA-Z_][a-zA-Z_0-9]*'
+    t.type = reserved.get(t.value, 'ID')  # reservada o ID normal
+    return t
 
 def t_INTLIT(t):
     r'[0-9]+'
