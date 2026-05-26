@@ -121,6 +121,16 @@ class FunctionDeclaration(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_function_declaration(self)
 
+
+class FunctionCall(ASTNode):
+    def __init__(self, name: str, arguments: list[ASTNode] | None = None) -> None:
+        self.name = name
+        self.arguments = arguments or []
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_function_call(self)
+
+
 class ReturnStatement(ASTNode):
     def __init__(self, expression: ASTNode | None = None) -> None:
         self.expression = expression
@@ -207,6 +217,9 @@ class Visitor(ABC):
 
     def visit_function_declaration(self, node: FunctionDeclaration) -> None:
         raise NotImplementedError("function declaration visitor not implemented")
+    
+    def visit_function_call(self, node: FunctionCall) -> None:
+        raise NotImplementedError("function call visitor not implemented")
 
     def visit_return_statement(self, node: ReturnStatement) -> None:
         raise NotImplementedError("return statement visitor not implemented")
