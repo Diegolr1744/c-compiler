@@ -76,6 +76,23 @@ class WhileStatement(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_while_statement(self)
 
+
+class ForStatement(ASTNode):
+    def __init__(
+        self,
+        init: ASTNode | None,
+        condition: ASTNode | None,
+        update: ASTNode | None,
+        body: ASTNode
+    ) -> None:
+        self.init = init
+        self.condition = condition
+        self.update = update
+        self.body = body
+
+    def accept(self, visitor: Visitor):
+        visitor.visit_for_statement(self)
+
 class Parameter(ASTNode):
     def __init__(self, name: Any, type: Any) -> None:
         self.name = name
@@ -168,6 +185,9 @@ class Visitor(ABC):
 
     def visit_while_statement(self, node: WhileStatement) -> None:
         raise NotImplementedError("while statement visitor not implemented")
+        
+    def visit_for_statement(self, node: ForStatement) -> None:
+        raise NotImplementedError("for statement visitor not implemented")
 
     def visit_parameter(self, node: Parameter) -> None:
         raise NotImplementedError("parameter visitor not implemented")
