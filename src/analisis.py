@@ -238,6 +238,8 @@ def p_Statement(p):
     Statement : Assignment
               | IfStatement
               | WhileStatement
+              | ForStatement
+              | DoWhileStatement
               | ReturnStatement
               | Block
     """
@@ -255,6 +257,20 @@ def p_WhileStatement(p):
     WhileStatement : WHILE '(' Expression ')' Statement
     """
     p[0] = WhileStatement(p[3], p[5])
+
+
+def p_ForStatement(p):
+    """
+    ForStatement : FOR '(' ')' Statement
+    """
+    p[0] = p[4]
+
+
+def p_DoWhileStatement(p):
+    """
+    DoWhileStatement : DO Statement WHILE '(' Expression ')' ';'
+    """
+    p[0] = p[2]
 
 def p_ReturnStatement(p):
     """
