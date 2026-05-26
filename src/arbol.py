@@ -130,6 +130,9 @@ class FunctionCall(ASTNode):
     def accept(self, visitor: Visitor):
         visitor.visit_function_call(self)
 
+class BreakStatement(ASTNode):
+    def accept(self, visitor: Visitor):
+        visitor.visit_break_statement(self)
 
 class ReturnStatement(ASTNode):
     def __init__(self, expression: ASTNode | None = None) -> None:
@@ -220,6 +223,9 @@ class Visitor(ABC):
     
     def visit_function_call(self, node: FunctionCall) -> None:
         raise NotImplementedError("function call visitor not implemented")
+    
+    def visit_break_statement(self, node: BreakStatement) -> None:
+        raise NotImplementedError("break statement visitor not implemented")
 
     def visit_return_statement(self, node: ReturnStatement) -> None:
         raise NotImplementedError("return statement visitor not implemented")
